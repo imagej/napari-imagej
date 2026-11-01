@@ -205,6 +205,9 @@ class DimsComboBox(QFrame):
         for child in self.children():
             if isinstance(child, self.DimSelector):
                 self.layout().removeWidget(child)
+                # Note: Unparent now, since deleteLater is deferred and
+                # provided_labels would otherwise still see this child.
+                child.setParent(None)
                 child.deleteLater()
         # Determine the selected layer
         selected = self.selection_box.combo.itemData(index)
@@ -298,13 +301,15 @@ class DetailExportDialog(QDialog):
     def accept(self):
         super().accept()
 
+        # Note: Read the selections here, on the Qt thread, rather than
+        # inside pass_to_ij, which runs later on an ImageJ thread.
+        img = self.img_container.combo.currentData()
+        roi = self.roi_container.combo.currentData()
+        dim_order = self.dims_container.provided_labels()
+
         def pass_to_ij():
-            img = self.img_container.combo.currentData()
-            roi = self.roi_container.combo.currentData()
             # Convert the selections to Java equivalents
-            j_img = nij.ij.py.to_java(
-                img, dim_order=self.dims_container.provided_labels()
-            )
+            j_img = nij.ij.py.to_java(img, dim_order=dim_order)
             # Labels layers should display the index image
             if isinstance(j_img, jc.ImgLabeling):
                 j_img = nij.ij.py.to_dataset(j_img.getIndexImg())
